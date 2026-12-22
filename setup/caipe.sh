@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
 # Install CAIPE 1.4.0 without RAG (observability off) using the maintained CAIPE launcher, patched the same way as the
 # caipe-getting-started lab. See maintainers/README.md for the differences. Safe to run again.
+# Quiet by design: the launcher's progress and the installer's output go to ~/src/caipe-setup.log only.
 set -euo pipefail
 LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)"
 source "$LIB/live.sh"
-trap stop_watch EXIT
 
 mkdir -p ~/src
 wait_for_kubectl
 
-say "Downloading the CAIPE launcher..."
 curl -fsSL https://raw.githubusercontent.com/caipe-io/ai-platform-engineering/d62194ff06a636a76985a8a865e2d42ca351a75e/deploy/devnet/prepare-caipe.sh -o ~/src/prepare-caipe.sh
 
-say "Installing CAIPE. This takes about 10 minutes."
-say "Below, a status line appears whenever a pod changes state. Pods that restart or retry at first are normal."
 sed -i -e 's/^VERSION=.*/VERSION=1.4.0/' \
+  -e 's/ | tee -a "\$LOG_FILE"/ >> "$LOG_FILE"/' \
+  -e '/Still working: %s/s/.*/      :/' \
   -e '/^progress .\[6\/7\] Starting the sample weather/,/^run_logged kubectl rollout status deployment weather-mcp/d' \
   -e 's#\[7/7\]#[6/6]#' \
   -e 's#\[\([1-5]\)/7\]#[\1/6]#' \
@@ -34,7 +33,4 @@ sed -i -e 's/^VERSION=.*/VERSION=1.4.0/' \
   -e '/^progress .*Installing CAIPE/i\
 sed -i "s/^AGENTGATEWAY_PORT=.*/AGENTGATEWAY_PORT=18082/" setup-caipe.sh' ~/src/prepare-caipe.sh
 
-start_watch caipe
 bash ~/src/prepare-caipe.sh
-stop_watch
-say "CAIPE is installed."

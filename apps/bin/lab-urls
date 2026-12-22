@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Print the lab endpoints again (CAIPE WebUI and the two MCP servers).
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+source "$HERE/../../lib/summary.sh"
+[ -f "$LAB_ENV_FILE" ] || { echo "Setup has not finished yet: $LAB_ENV_FILE does not exist." >&2; exit 1; }
+print_lab_urls

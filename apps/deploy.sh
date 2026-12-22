@@ -18,19 +18,9 @@ LOG_FILE="$WORK_DIR/incident-lab-apps.log"
 CURRENT_STAGE='Starting'
 progress() {
   CURRENT_STAGE="$*"
-  printf '\n%s\n' "$CURRENT_STAGE" | tee -a "$LOG_FILE"
+  printf '\n%s\n' "$CURRENT_STAGE" >> "$LOG_FILE"
 }
-run_logged() (
-  heartbeat_pid=''
-  trap 'if [[ -n "$heartbeat_pid" ]]; then kill "$heartbeat_pid" 2>/dev/null || true; wait "$heartbeat_pid" 2>/dev/null || true; fi' EXIT
-  (
-    while sleep 30 >/dev/null 2>&1; do
-      printf '  Still working: %s\n' "$CURRENT_STAGE"
-    done
-  ) &
-  heartbeat_pid=$!
-  "$@" >> "$LOG_FILE" 2>&1 || report_failure
-)
+run_logged() { "$@" >> "$LOG_FILE" 2>&1 || report_failure; }
 report_failure() {
   local status=$?
   printf '\nSetup failed during: %s\nRecent log output:\n' "$CURRENT_STAGE" >&2
@@ -56,11 +46,9 @@ rbac_proof() {
   echo "RBAC proof passed: copilot-readonly can only get and list."
 }
 
-progress 'Deploying the LedgerLite app and the MCP servers. Allow up to 5 minutes.'
+progress 'Deploying the LedgerLite app and the MCP servers.'
 progress '[1/4] Waiting for the cluster...'
 wait_for_kubectl
-trap 'stop_watch' EXIT
-start_watch ledgerlite incident-lab
 
 progress '[2/4] Starting the LedgerLite sample app...'
 run_logged kubectl apply -f "$K8S/namespaces.yaml"
@@ -85,4 +73,3 @@ grep -qsF 'export PATH="$HOME/.local/bin:$PATH"' "$HOME/.bashrc" ||
 run_logged reset-fault
 run_logged traffic
 
-printf '\nLab workloads are ready.\n  LedgerLite:      namespace ledgerlite (checkout-api v1.4.0 is broken on purpose)\n  MCP endpoints:   http://k8s-readonly-mcp.incident-lab.svc:8000/mcp\n                   http://github-issues-mcp.incident-lab.svc:8000/mcp\n  Helper commands: reset-fault, fix-fault, traffic\n' | tee -a "$LOG_FILE"
