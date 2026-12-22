@@ -1,0 +1,50 @@
+# checkout-api v1.4.0 (same code as every release; the deploy configuration decides the behaviour)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout-api
+  namespace: ledgerlite
+  labels: {app: ledgerlite, tier: checkout}
+  annotations:
+    kubernetes.io/change-cause: "release 1.4.0"
+    deploy.ledgerlite/change: " tune gateway timeout:timeout 5000->500"
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: ledgerlite, tier: checkout}
+  template:
+    metadata:
+      labels: {app: ledgerlite, tier: checkout}
+      annotations:
+        kubernetes.io/change-cause: "release 1.4.0"
+        deploy.ledgerlite/change: " tune gateway timeout:timeout 5000->500"
+    spec:
+      securityContext: {runAsUser: 65534}
+      containers:
+        - name: checkout-api
+          image: python:3.12-slim
+          command: ["python", "/srv/app.py"]
+          env:
+            - {name: PYTHONUNBUFFERED, value: "1"}
+            - {name: APP_VERSION, value: "v1.4.0"}
+            - {name: GATEWAY_URL, value: "http://payments-gateway:8080/charge"}
+            - {name: GATEWAY_TIMEOUT_MS, value: "500"}
+            - {name: GATEWAY_RETRIES, value: "2"}
+            - {name: DB_HOST, value: postgres}
+          ports: [{containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /ready, port: 8080}
+            periodSeconds: 5
+            failureThreshold: 1
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 1
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts: [{name: src, mountPath: /srv}]
+      volumes:
+        - name: src
+          configMap: {name: checkout-api-src}

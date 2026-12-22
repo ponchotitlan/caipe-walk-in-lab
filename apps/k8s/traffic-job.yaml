@@ -1,0 +1,39 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: traffic
+  namespace: ledgerlite
+  labels: {app: ledgerlite, tier: traffic}
+spec:
+  activeDeadlineSeconds: 900
+  backoffLimit: 0
+  template:
+    metadata:
+      labels: {app: ledgerlite, tier: traffic}
+    spec:
+      restartPolicy: Never
+      securityContext: {runAsUser: 65534}
+      containers:
+        - name: traffic
+          image: python:3.12-slim
+          command: ["python", "-c"]
+          args:
+            - |
+              import json, threading, time, urllib.request
+              def worker():
+                  while True:
+                      req = urllib.request.Request("http://web-frontend:8080/api/pay",
+                          json.dumps({"invoice_id": "INV-1007", "amount_cents": 13425}).encode(),
+                          {"Content-Type": "application/json"})
+                      try:
+                          code = urllib.request.urlopen(req, timeout=20).status
+                      except Exception as e:
+                          code = getattr(e, "code", "error")
+                      print(time.strftime("%T"), "/api/pay ->", code, flush=True)
+                      time.sleep(1)
+              for _ in range(2):
+                  threading.Thread(target=worker, daemon=True).start()
+              time.sleep(900)
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}

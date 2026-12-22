@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Install CAIPE 1.4.0 with RAG (observability off) using the maintained CAIPE launcher, patched the same way as the
+# caipe-getting-started lab. See maintainers/README.md for the differences. Safe to run again.
+set -euo pipefail
+LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)"
+source "$LIB/live.sh"
+trap stop_watch EXIT
+
+mkdir -p ~/src
+wait_for_kubectl
+
+say "Downloading the CAIPE launcher..."
+curl -fsSL https://raw.githubusercontent.com/caipe-io/ai-platform-engineering/d62194ff06a636a76985a8a865e2d42ca351a75e/deploy/devnet/prepare-caipe.sh -o ~/src/prepare-caipe.sh
+
+say "Installing CAIPE with its knowledge-base (RAG) service. This takes about 15 minutes."
+say "Below, a status line appears whenever a pod changes state. Pods that restart or retry at first are normal."
+sed -i -e 's/^VERSION=.*/VERSION=1.4.0/' \
+  -e 's/^INSTALLER_REF=.*/INSTALLER_REF=219e62afaae3e60f42aabeea9afd2c72c9a3ca62/' \
+  -e 's/^# Temporary backend-only build.*/# Released runtime containing the LLM_STREAMING fix (PR #3035)./' \
+  -e 's/^# Replace this pin with the released image after the fix is tagged./# Keep the runtime pin independent and verify its actual provider requests./' \
+  -e 's#^DYNAMIC_AGENTS_IMAGE_TAG=.*#DYNAMIC_AGENTS_IMAGE_TAG=1.4.0@sha256:89a797aa14645a273c8537973a89105b8bdad41861dd99af5982a0b128a6af1d#' \
+  -e 's#--set-string "dynamic-agents.config.LLM_STREAMING=false"#--set-string "keycloak.env.KC_HOSTNAME=$(_idp_public_url)"\\\
+      --set-string "keycloak.env.KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true"#' \
+  -e 's#CAIPE_LAB_DYNAMIC_AGENTS_IMAGE_TAG="$DYNAMIC_AGENTS_IMAGE_TAG"#LLM_STREAMING=false CAIPE_LAB_DYNAMIC_AGENTS_IMAGE_TAG="$DYNAMIC_AGENTS_IMAGE_TAG"#' \
+  -e 's/--non-interactive --no-metallb/--non-interactive --no-metallb --rag/' \
+  -e 's/--timeout=600s/--timeout=900s/' \
+  -e 's#http://localhost:8081/ | grep#"${CAIPE_LAB_UI_CHECK_URL:-http://localhost:8081/}" | grep#' \
+  -e 's/^  local heartbeat_pid=/  heartbeat_pid=/' \
+  -e 's#while sleep 30; do#while sleep 30 >/dev/null 2>\&1; do#' \
+  -e '/^  "\$@" >>/s/$/ || report_failure/' \
+  -e '/^progress .*Installing CAIPE/i\
+sed -i "s/^AGENTGATEWAY_PORT=.*/AGENTGATEWAY_PORT=18082/" setup-caipe.sh\
+sed -i "s#quay.io/minio/minio#milvusdb/minio#" setup-caipe.sh' ~/src/prepare-caipe.sh
+
+start_watch caipe
+bash ~/src/prepare-caipe.sh
+stop_watch
+say "CAIPE is installed."

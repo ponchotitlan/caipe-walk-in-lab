@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Restore the broken state: checkout-api v1.3.2 (healthy) becomes revision 1, v1.4.0 (gateway timeout 500 ms) revision 2.
+set -euo pipefail
+K8S="$(cd "$(dirname "$(readlink -f "$0")")/../k8s" && pwd)"
+kubectl -n ledgerlite delete deploy/checkout-api --ignore-not-found --wait=true
+kubectl apply -f "$K8S/checkout-api.v1.3.2.yaml"
+kubectl -n ledgerlite rollout status deploy/checkout-api --timeout=120s
+kubectl apply -f "$K8S/checkout-api.v1.4.0.yaml"
+kubectl -n ledgerlite rollout status deploy/checkout-api --timeout=60s || true  # may flap on purpose
+echo "Fault planted: checkout-api v1.4.0, GATEWAY_TIMEOUT_MS=500."

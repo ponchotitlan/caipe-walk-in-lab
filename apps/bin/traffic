@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Send payment requests to LedgerLite for 15 minutes so restarts and probe failures appear. Safe to rerun.
+set -euo pipefail
+kubectl -n ledgerlite delete job/traffic --ignore-not-found --wait=true
+kubectl apply -f "$(cd "$(dirname "$(readlink -f "$0")")/../k8s" && pwd)/traffic-job.yaml"
+echo "Traffic job started (15 minutes). Stop it with: kubectl -n ledgerlite delete job/traffic"

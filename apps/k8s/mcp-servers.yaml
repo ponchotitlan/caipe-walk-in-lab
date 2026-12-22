@@ -1,0 +1,120 @@
+# Read-only Kubernetes MCP server (upstream image, no custom code) running as the copilot-readonly ServiceAccount.
+#   --read-only   expose only tools annotated readOnlyHint
+#   --stateless   the CAIPE UI probe calls tools/list right after initialize
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: copilot-readonly
+  namespace: incident-lab
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: copilot-readonly
+  namespace: ledgerlite
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "services", "endpoints", "events", "configmaps"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: copilot-readonly
+  namespace: ledgerlite
+subjects:
+  - kind: ServiceAccount
+    name: copilot-readonly
+    namespace: incident-lab
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: copilot-readonly
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k8s-readonly-mcp
+  namespace: incident-lab
+  labels: {app: k8s-readonly-mcp}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: k8s-readonly-mcp}
+  template:
+    metadata:
+      labels: {app: k8s-readonly-mcp}
+    spec:
+      serviceAccountName: copilot-readonly
+      containers:
+        - name: k8s-readonly-mcp
+          image: ghcr.io/containers/kubernetes-mcp-server:v0.0.67
+          args: ["--port=8000", "--read-only", "--stateless", "--toolsets=core"]
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe:
+            tcpSocket: {port: http}
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: k8s-readonly-mcp
+  namespace: incident-lab
+spec:
+  selector: {app: k8s-readonly-mcp}
+  ports: [{name: http, port: 8000, targetPort: http}]
+---
+# Mock GitHub issues MCP server: same tool names and argument shapes as github/github-mcp-server,
+# data from the seeded issues.json, writes kept in memory (restart the pod to reset).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: github-issues-mcp
+  namespace: incident-lab
+  labels: {app: github-issues-mcp}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: github-issues-mcp}
+  template:
+    metadata:
+      labels: {app: github-issues-mcp}
+    spec:
+      containers:
+        - name: github-issues-mcp
+          image: python:3.12-slim
+          command: ["sh", "-c"]
+          args:
+            - pip install --quiet --no-cache-dir mcp==1.30.0 && exec python /app/server.py
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe:
+            tcpSocket: {port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: src, mountPath: /app}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: src
+          configMap: {name: github-issues-mcp-src, items: [{key: server.py, path: server.py}]}
+        - name: data
+          configMap: {name: github-issues-mcp-src, items: [{key: issues.json, path: issues.json}]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: github-issues-mcp
+  namespace: incident-lab
+spec:
+  selector: {app: github-issues-mcp}
+  ports: [{name: http, port: 8000, targetPort: http}]

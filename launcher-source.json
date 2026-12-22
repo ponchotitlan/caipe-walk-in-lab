@@ -1,0 +1,8 @@
+{
+  "url": "https://raw.githubusercontent.com/caipe-io/ai-platform-engineering/d62194ff06a636a76985a8a865e2d42ca351a75e/deploy/devnet/prepare-caipe.sh",
+  "sha256": "ad939674d372682f357a1b9382c639ee19580b170b2cd47dd591a6dedf5d6ffa",
+  "chart_version": "1.4.0",
+  "installer_ref": "219e62afaae3e60f42aabeea9afd2c72c9a3ca62",
+  "dynamic_agents_image_tag": "1.4.0@sha256:89a797aa14645a273c8537973a89105b8bdad41861dd99af5982a0b128a6af1d",
+  "note": "CAIPE launcher: same upstream file and pins as caipe-getting-started. Lab workloads come from a git clone of this repository (see maintainers/README.md)."
+}
