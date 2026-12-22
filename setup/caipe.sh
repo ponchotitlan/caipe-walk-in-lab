@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install CAIPE 1.4.0 without RAG (observability off) using the maintained CAIPE launcher, patched the same way as the
 # caipe-getting-started lab. See maintainers/README.md for the differences. Safe to run again.
-# Quiet by design: the launcher's progress and the installer's output go to ~/src/caipe-setup.log only.
+# Shows only the launcher's stage lines ([1/6] ...). Heartbeats and installer output go to ~/src/caipe-setup.log.
 set -euo pipefail
 LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)"
 source "$LIB/live.sh"
@@ -12,8 +12,10 @@ wait_for_kubectl
 curl -fsSL https://raw.githubusercontent.com/caipe-io/ai-platform-engineering/d62194ff06a636a76985a8a865e2d42ca351a75e/deploy/devnet/prepare-caipe.sh -o ~/src/prepare-caipe.sh
 
 sed -i -e 's/^VERSION=.*/VERSION=1.4.0/' \
-  -e 's/ | tee -a "\$LOG_FILE"/ >> "$LOG_FILE"/' \
   -e '/Still working: %s/s/.*/      :/' \
+  -e 's/progress "Still waiting for the CAIPE application/: "Still waiting for the CAIPE application/' \
+  -e '/^printf .\\nCAIPE is ready/s/.*/:/' \
+  -e 's/Allow up to 15 minutes; detailed progress is recorded in/Detailed progress is in/' \
   -e '/^progress .\[6\/7\] Starting the sample weather/,/^run_logged kubectl rollout status deployment weather-mcp/d' \
   -e 's#\[7/7\]#[6/6]#' \
   -e 's#\[\([1-5]\)/7\]#[\1/6]#' \

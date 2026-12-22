@@ -29,4 +29,6 @@ wait_for_kubectl() {
     (( SECONDS < deadline )) || { say "The Kubernetes node did not become Ready. Restart the environment and run this command again."; return 1; }
     sleep 3
   done
+  # Only if we said we were waiting: close that message, so the screen does not look stuck.
+  if $announced; then say "Kubernetes is ready. Installing now; follow the log from a new tab if you like."; fi
 }

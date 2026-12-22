@@ -18,7 +18,7 @@ LOG_FILE="$WORK_DIR/incident-lab-apps.log"
 CURRENT_STAGE='Starting'
 progress() {
   CURRENT_STAGE="$*"
-  printf '\n%s\n' "$CURRENT_STAGE" >> "$LOG_FILE"
+  printf '\n%s\n' "$CURRENT_STAGE" | tee -a "$LOG_FILE"
 }
 run_logged() { "$@" >> "$LOG_FILE" 2>&1 || report_failure; }
 report_failure() {
@@ -46,11 +46,10 @@ rbac_proof() {
   echo "RBAC proof passed: copilot-readonly can only get and list."
 }
 
-progress 'Deploying the LedgerLite app and the MCP servers.'
-progress '[1/4] Waiting for the cluster...'
+CURRENT_STAGE='Waiting for the cluster'
 wait_for_kubectl
 
-progress '[2/4] Starting the LedgerLite sample app...'
+progress '[Lab 1/3] Starting the LedgerLite sample app...'
 run_logged kubectl apply -f "$K8S/namespaces.yaml"
 run_logged cm ledgerlite payments-gateway-src "app.py=$APPS_DIR/ledgerlite/payments-gateway.py"
 run_logged cm ledgerlite checkout-api-src "app.py=$APPS_DIR/ledgerlite/checkout-api.py"
@@ -58,13 +57,13 @@ run_logged cm ledgerlite web-frontend-src "app.py=$APPS_DIR/ledgerlite/web-front
 run_logged kubectl apply -f "$K8S/postgres.yaml" -f "$K8S/payments-gateway.yaml" -f "$K8S/web-frontend.yaml" -f "$K8S/checkout-api.service.yaml"
 run_logged kubectl -n ledgerlite rollout status deploy/postgres deploy/payments-gateway deploy/web-frontend --timeout=300s
 
-progress '[3/4] Starting the MCP servers (k8s-readonly, github-issues)...'
+progress '[Lab 2/3] Starting the MCP servers (k8s-readonly, github-issues)...'
 run_logged cm incident-lab github-issues-mcp-src "server.py=$APPS_DIR/mcp/server.py" "issues.json=$SEED_DIR/issues.json"
 run_logged kubectl apply -f "$K8S/mcp-servers.yaml"
 run_logged kubectl -n incident-lab rollout status deploy/k8s-readonly-mcp deploy/github-issues-mcp --timeout=300s
 run_logged rbac_proof
 
-progress '[4/4] Planting the fault and starting traffic...'
+progress '[Lab 3/3] Planting the fault and starting traffic...'
 for helper in "$APPS_DIR"/bin/*; do ln -sf "$helper" "$BIN_DIR/$(basename "$helper")"; done
 chmod +x "$APPS_DIR"/bin/*
 export PATH="$BIN_DIR:$PATH"
