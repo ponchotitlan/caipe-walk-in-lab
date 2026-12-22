@@ -15,6 +15,9 @@ curl -fsSL https://raw.githubusercontent.com/caipe-io/ai-platform-engineering/d6
 say "Installing CAIPE. This takes about 10 minutes."
 say "Below, a status line appears whenever a pod changes state. Pods that restart or retry at first are normal."
 sed -i -e 's/^VERSION=.*/VERSION=1.4.0/' \
+  -e '/^progress .\[6\/7\] Starting the sample weather/,/^run_logged kubectl rollout status deployment weather-mcp/d' \
+  -e 's#\[7/7\]#[6/6]#' \
+  -e 's#\[\([1-5]\)/7\]#[\1/6]#' \
   -e 's/^INSTALLER_REF=.*/INSTALLER_REF=219e62afaae3e60f42aabeea9afd2c72c9a3ca62/' \
   -e 's/^# Temporary backend-only build.*/# Released runtime containing the LLM_STREAMING fix (PR #3035)./' \
   -e 's/^# Replace this pin with the released image after the fix is tagged./# Keep the runtime pin independent and verify its actual provider requests./' \
