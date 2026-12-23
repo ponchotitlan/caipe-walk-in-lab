@@ -15,9 +15,9 @@ mkdir -p "$HOME/src"
 touch "$HOME/src/caipe-setup.log"   # so that tail -f works from the first second
 cat <<EOF
 
-Incident Copilot lab setup started. Allow about 10 minutes. Leave this tab running.
+🚀 Incident Copilot lab setup started. Allow about 10 minutes. Leave this tab running.
 
-To see how each CAIPE component is deployed in the cluster, open a NEW terminal tab and run:
+📜 To see how each CAIPE component is deployed in the cluster, open a NEW terminal tab and run:
 
     tail -f $HOME/src/caipe-setup.log
 

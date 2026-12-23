@@ -1,6 +1,7 @@
 # Read-only Kubernetes MCP server (upstream image, no custom code) running as the copilot-readonly ServiceAccount.
 #   --read-only   expose only tools annotated readOnlyHint
 #   --stateless   the CAIPE UI probe calls tools/list right after initialize
+#   header-filter sidecar: drops the Authorization header CAIPE forwards (see the comment in the Deployment)
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -34,6 +35,31 @@ roleRef:
   kind: Role
   name: copilot-readonly
 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k8s-readonly-mcp-proxy
+  namespace: incident-lab
+data:
+  nginx.conf: |
+    worker_processes 1;
+    pid /tmp/nginx.pid;
+    events { worker_connections 256; }
+    http {
+      access_log off;
+      server {
+        listen 8000;
+        location / {
+          proxy_pass http://127.0.0.1:8001;
+          proxy_http_version 1.1;
+          proxy_set_header Connection "";
+          proxy_set_header Authorization "";
+          proxy_buffering off;
+          proxy_read_timeout 300s;
+        }
+      }
+    }
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -50,17 +76,32 @@ spec:
     spec:
       serviceAccountName: copilot-readonly
       containers:
+        # The server itself listens on localhost only. It must always call the cluster as its own
+        # ServiceAccount: given a bearer token on a request it would use that instead, and CAIPE
+        # forwards the user's Keycloak token, which the Kubernetes API rejects (401).
         - name: k8s-readonly-mcp
           image: ghcr.io/containers/kubernetes-mcp-server:v0.0.67
-          args: ["--port=8000", "--read-only", "--stateless", "--toolsets=core"]
-          ports: [{name: http, containerPort: 8000}]
-          readinessProbe:
-            tcpSocket: {port: http}
-            initialDelaySeconds: 3
-            periodSeconds: 5
+          args: ["--port=8001", "--read-only", "--stateless", "--toolsets=core"]
+          ports: [{name: backend, containerPort: 8001}]
           resources:
             requests: {cpu: 20m, memory: 64Mi}
             limits: {memory: 256Mi}
+        # Front door on :8000: forwards to the server and removes the Authorization header.
+        - name: header-filter
+          image: nginx:1.27-alpine
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe:
+            tcpSocket: {port: http}
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          volumeMounts:
+            - {name: nginx-conf, mountPath: /etc/nginx/nginx.conf, subPath: nginx.conf}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+      volumes:
+        - name: nginx-conf
+          configMap: {name: k8s-readonly-mcp-proxy}
 ---
 apiVersion: v1
 kind: Service
